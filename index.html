@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>txt-vault</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="src/app.css">
+</head>
+<body>
+  <header>
+    <h1>txt-vault</h1>
+    <p>Open an age-encrypted text file and read it in this tab. Nothing is uploaded and nothing is saved.</p>
+  </header>
+
+  <main>
+    <form id="decrypt-form">
+      <label for="file-input">Encrypted file</label>
+      <input id="file-input" type="file" accept=".age">
+      <span id="file-name" aria-live="polite"></span>
+
+      <label for="passphrase">Passphrase</label>
+      <input id="passphrase" type="password" autocomplete="off">
+
+      <button id="decrypt-button" type="submit">Decrypt</button>
+    </form>
+
+    <p id="status" aria-live="polite"></p>
+    <pre id="output" contenteditable="false" hidden></pre>
+  </main>
+
+  <footer><a href="vendor/LICENSE.age-0.3.1">Third-party licences</a></footer>
+
+  <script src="vendor/age-0.3.1.min.js"></script>
+  <script src="src/age.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
