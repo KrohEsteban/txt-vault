@@ -2,11 +2,12 @@
 
 const assert = require("node:assert/strict");
 const { readFileSync } = require("node:fs");
-const { join } = require("node:path");
+const { join, resolve } = require("node:path");
 const { test } = require("node:test");
 const vm = require("node:vm");
 
 const ROOT = join(__dirname, "..");
+const AGE_BUNDLE = resolve(ROOT, process.env.AGE_BUNDLE || join("vendor", "age-0.3.1.min.js"));
 const FIXTURE_PASSPHRASE = "txt-vault-fixture-passphrase";
 const FIXTURE_PLAIN = readFileSync(join(__dirname, "fixtures", "plain.txt"), "utf8");
 const FIXTURE_CIPHERTEXT = readFileSync(join(__dirname, "fixtures", "cli-1.2.1.age"), "utf8");
@@ -36,7 +37,7 @@ function createContext() {
   sandbox.self = sandbox;
 
   const context = vm.createContext(sandbox);
-  const vendor = readFileSync(join(ROOT, "vendor", "age-0.3.1.min.js"), "utf8");
+  const vendor = readFileSync(AGE_BUNDLE, "utf8");
   const wrapper = readFileSync(join(ROOT, "src", "age.js"), "utf8");
   vm.runInContext(vendor, context, { filename: "vendor/age-0.3.1.min.js" });
   vm.runInContext(wrapper, context, { filename: "src/age.js" });

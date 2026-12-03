@@ -16,25 +16,38 @@ Editing, folder discovery and saving are the next tasks; see `doc/`.
 
 - **To use the page:** a current Chromium or Edge. Verified on Chromium
   149.0.7827.114. Chromium treats `file://` as a secure context, so
-  `crypto.subtle` is available. Nothing else is required: no server, no install,
-  no build step, no npm.
+  `crypto.subtle` is available. There is no server, no installation and no npm.
+- **To get the bundle:** `make vendor` downloads the pinned `age` bundle once
+  (network on the first build only) and verifies it against `vendor/CHECKSUMS`;
+  afterwards the page works fully offline. Docker with Compose v2 is the
+  alternative; see [Container](#container).
 - **To run the checks:** Node.js 20 or newer, `make`, `git`, and either
-  `sha256sum` or `shasum`. CI uses the Node preinstalled on the runner.
+  `sha256sum` or `shasum`, plus `curl` or `wget` for the first `make vendor`.
+  CI uses the Node preinstalled on the runner.
 
 ## Quickstart
 
-Open `index.html` directly from the filesystem in Chromium or Edge:
+Fetch and verify the pinned bundle once, then open `index.html` directly from the
+filesystem in Chromium or Edge:
 
 ```sh
+make vendor
 chromium file://$PWD/index.html
 ```
 
-Or build the self-contained single-file version and open that:
+Or build the self-contained single-file version, which needs the same bundle, and
+open that:
 
 ```sh
 make dist
 chromium file://$PWD/dist/txt-vault.html
 ```
+
+`make vendor` is idempotent: a copy that matches `vendor/CHECKSUMS` is left
+untouched, a missing or corrupted one is downloaded again and only moved into
+place after the hash matches. `make check` and `make dist` depend on it, so on a
+fresh clone either one fetches the bundle by itself. `make help` lists the host
+and container paths.
 
 `dist/txt-vault.html` inlines the stylesheet, the three scripts and the
 third-party licence notice. The multi-file layout remains the source of truth;
@@ -75,13 +88,15 @@ index.html                 page shell, CSP, script tags
 src/app.js                 file picker and read path, no globals
 src/age.js                 encrypt/decrypt wrapper, exposes txtVaultAge
 src/app.css                external stylesheet for the multi-file page
-vendor/age-0.3.1.min.js    vendored age classic-script bundle
-vendor/CHECKSUMS           GNU sha256sum -c line for the bundle
+vendor/*.min.js            downloaded by make vendor, git-ignored, never committed
+vendor/CHECKSUMS           GNU sha256sum -c line, the 83-byte pin for the bundle
 vendor/LICENSE.age-0.3.1   BSD-3-Clause notice, SPDX id on line 1
 tests/age.test.js          unit tests against the real bundle in node:vm
 tests/fixtures/            age CLI 1.2.1 fixture and its provenance
 scripts/build-dist.mjs     deterministic single-file builder
-.github/workflows/ci.yml   make check and make dist on push and pull request
+.docker/cli/Dockerfile     check-only toolchain image, bundle fetched at build time
+.docker/compose.yaml       one cli service, used through docker compose run --rm
+.github/workflows/ci.yml   make vendor, make check and make dist on push and PR
 doc/                       task and approved plan for each change
 ```
 
@@ -132,21 +147,35 @@ Chromium-only.
 - SHA-256:
   `112306e7bc83bf28f47e45f632c5989c0ea979cdc7d0e5c71823b3eae7f086ae`
 - `vendor/CHECKSUMS` is a single GNU `sha256sum -c` line for that file (no
-  comment lines); `make lint-vendor` re-verifies it on every check.
+  comment lines). It names the file without a path prefix, so the same line
+  verifies both the repository copy and the image copy; `make lint-vendor`
+  changes into the bundle's directory and re-verifies it on every check.
+- The bundle is downloaded by `make vendor`; the page never fetches it and git
+  never stores it. Git keeps the 83-byte checksum instead of the 98 KB binary.
+  History from before this change still contains the old blob, because purging it
+  would need a destructive rewrite that is out of scope here.
+- `AGE_BUNDLE` overrides where the bundle is read from (default
+  `vendor/age-0.3.1.min.js`); `make vendor`, `make dist`, the tests and
+  `lint-vendor` all honour it. The file name must stay `age-0.3.1.min.js`, since
+  `vendor/CHECKSUMS` names it without a path.
 - The bundle is a classic script that publishes `age`; it contains no
   WebAssembly, no `fetch()`, no `XMLHttpRequest`, and no module syntax. The
   self-containment checks are part of `make check` and fail if a re-download
   changes that.
 
-Nothing may load from a CDN at runtime. The vendor file is committed, not
-fetched.
+Nothing may load from a CDN at runtime: the page works from `file://`, offline,
+with no third-party request.
 
 ## Checks
 
 ```sh
+make vendor  # download and verify the pinned age bundle (network on first run)
 make check   # tests, file hygiene, offline/privacy/secret scans, vendor and licence
 make dist    # writes dist/txt-vault.html
 ```
+
+`check` and `dist` depend on `vendor`, so a single command on a fresh clone
+fetches the bundle when it is missing.
 
 `make check` runs:
 
@@ -162,19 +191,23 @@ make dist    # writes dist/txt-vault.html
   or `<textarea` in the page and `src/`.
 - `lint-secrets`: anchored age/private-key/token/AWS-key patterns and tracked
   `.env*` files, except `.env.dist`.
-- `lint-vendor`: `sha256sum -c vendor/CHECKSUMS`, with a `shasum -a 256 -c`
-  fallback.
+- `lint-vendor`: changes into the bundle's directory and runs
+  `sha256sum -c vendor/CHECKSUMS` with a `shasum -a 256 -c` fallback, so the
+  bare-name line verifies the bundle in any location. It never downloads; a
+  missing bundle is an error telling you to run `make vendor`.
 - `lint-licenses`: `LICENSE` exists, names MIT and the 2026 holder.
 
-The secret scan **excludes `vendor/age-0.3.1.min.js`**: the bundle necessarily
-contains age key material and base64 literals, so scanning it produces false
-positives without security value. Its integrity is enforced byte-for-byte by
-`vendor/CHECKSUMS` through `lint-vendor` instead.
+The secret scan no longer sees the bundle: `vendor/*.min.js` is not in the
+worktree. Its integrity is pinned byte-for-byte by `vendor/CHECKSUMS` through
+`lint-vendor`, and `lint-offline` still checks the downloaded copy for network
+capable code.
 
-These checks are deliberately not included, because each needs a toolchain (a
-Docker image or an npm package) this project does not have: `lint-markdown`,
+These checks are deliberately not included, because each needs a toolchain (an
+npm package, or another image) this project does not have: `lint-markdown`,
 `lint-yaml`, `lint-actions`, `spellcheck`, `lint-js`, `lint-dockerfile`,
-`lint-image`, `lint-dependencies`, and `lint-secrets-history`.
+`lint-image`, `lint-dependencies`, and `lint-secrets-history`. A Dockerfile now
+exists, but `lint-dockerfile` and `lint-image` stay unwired until the task that
+adds what needs them.
 
 There is no coverage threshold. The unit under test is a small wrapper around a
 98 KB vendored bundle; any denominator would be dominated by the vendor file (or
@@ -187,8 +220,30 @@ the real `age` CLI 1.2.1 from `tests/fixtures/plain.txt`. Its passphrase,
 test vector, not real data. `tests/fixtures/README.md` records the exact commands
 and provenance.
 
-CI (`.github/workflows/ci.yml`) runs `make check` and then `make dist` on pushes
-to `main` and on pull requests.
+CI (`.github/workflows/ci.yml`) runs `make vendor && make check && make dist` on
+`ubuntu-latest`, with no container and no cache, on pushes to `main` and on pull
+requests. The three steps are separate so a failed download is its own red step
+with the upstream URL and the expected hash in the log; `check` and `dist` remain
+self-sufficient when run alone because of the `vendor` prerequisite.
+
+## Container
+
+The same gate runs in a pinned toolchain image, so a host with only Docker and
+Compose v2 needs neither Node nor `make` nor `git`:
+
+```sh
+docker compose -f .docker/compose.yaml run --rm cli make check
+docker compose -f .docker/compose.yaml run --rm cli make dist
+```
+
+The image fetches the pinned bundle at build time into `/opt/vendor`, outside the
+`/workspace` bind mount, and points `AGE_BUNDLE` at it, so a fresh checkout needs
+no copy and `make vendor` inside the container only re-verifies the image copy.
+The `cli` service has `deploy.replicas: 0` and no tty: it is a one-shot
+toolchain, not a running service. Its first build needs network for the download.
+The image also ends with `USER 1000:1000`, so a bare
+`docker run -v "$PWD:/workspace" -w /workspace txt-vault-cli make check` behaves
+like `compose run` and writes host-owned files; no `-u` flag is needed.
 
 ## Recovery with the age CLI
 

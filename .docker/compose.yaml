@@ -1,0 +1,18 @@
+name: txt-vault
+
+services:
+  # The check toolchain. `deploy.replicas: 0` states there is nothing to run as a
+  # service; the image is used through `docker compose run --rm cli …`.
+  cli:
+    build:
+      context: ..
+      dockerfile: .docker/cli/Dockerfile
+      target: cli
+    working_dir: /workspace
+    volumes:
+      - ..:/workspace
+    # Match the host uid/gid so files written through the mount stay host-owned.
+    user: "1000:1000"
+    # No tty/stdin_open: the gate runs non-interactively (CI, scripts, `run --rm`).
+    deploy:
+      replicas: 0
