@@ -1,12 +1,14 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const SOURCE_HTML = join(ROOT, "index.html");
 const OUTPUT_DIR = join(ROOT, "dist");
 const OUTPUT_HTML = join(OUTPUT_DIR, "txt-vault.html");
+const BUNDLE_SOURCE = "vendor/age-0.3.1.min.js";
+const BUNDLE_PATH = resolve(ROOT, process.env.AGE_BUNDLE || BUNDLE_SOURCE);
 
 const BASE_CSP =
   "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
@@ -18,7 +20,7 @@ const SCRIPT_TAGS = [
   '<script src="src/age.js"></script>',
   '<script src="src/app.js"></script>',
 ];
-const SCRIPT_PATHS = ["vendor/age-0.3.1.min.js", "src/age.js", "src/app.js"];
+const SCRIPT_PATHS = [BUNDLE_SOURCE, "src/age.js", "src/app.js"];
 const LICENSE_BLOCK =
   '<footer><a href="vendor/LICENSE.age-0.3.1">Third-party licences</a></footer>';
 const FAVICON_HREF = "data:,";
@@ -29,6 +31,13 @@ function fail(message) {
 
 function read(relativePath) {
   return readFileSync(join(ROOT, relativePath), "utf8");
+}
+
+function readBundle() {
+  if (!existsSync(BUNDLE_PATH)) {
+    fail(`missing age bundle at ${BUNDLE_PATH}; run make vendor`);
+  }
+  return readFileSync(BUNDLE_PATH, "utf8");
 }
 
 function replaceOnce(html, needle, replacement, label) {
@@ -83,7 +92,7 @@ function build() {
   );
 
   const scripts = SCRIPT_PATHS.map((path) => {
-    const body = read(path);
+    const body = path === BUNDLE_SOURCE ? readBundle() : read(path);
     return { path, ...inlineScript(body, path) };
   });
 

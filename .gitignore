@@ -1,5 +1,7 @@
 dist/
 node_modules/
+# The pinned age bundle is downloaded and verified, never committed.
+vendor/*.min.js
 .DS_Store
 *.log
 doc/plans/*.approved
