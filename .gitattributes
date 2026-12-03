@@ -1,0 +1,4 @@
+* text=auto eol=lf
+
+# Ciphertext fixtures are byte-exact; no checkout may rewrite their line endings.
+tests/fixtures/*.age -text

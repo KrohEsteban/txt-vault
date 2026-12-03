@@ -1,0 +1,1 @@
+txt-vault fixture plaintext: héllo 秘密 🎉
