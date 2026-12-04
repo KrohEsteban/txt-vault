@@ -7,7 +7,8 @@
   const UNEXPECTED_MESSAGE = "Unexpected error while reading this file.";
   const SUCCESS_MESSAGE = "Decrypted in the single-file panel.";
   const NO_PICKER_MESSAGE =
-    "This browser cannot open a folder; the single-file picker still works.";
+    "This browser cannot choose a folder, create files or save to one; " +
+    "the single-file picker still opens and reads one file.";
   const NO_PASSPHRASE_MESSAGE = "Type the passphrase first.";
   const NO_FOLDER_MESSAGE = "Open a folder first.";
   const CANCELLED_MESSAGE = "Folder selection cancelled.";
@@ -15,6 +16,7 @@
   const UNSAFE_NAME_MESSAGE = "Use a file name ending in `.age` without slashes or `..`.";
   const NO_STORED_FOLDER_MESSAGE = "There is no remembered folder to reopen.";
   const LOCKED_MESSAGE = "Locked. The editor and passphrase are cleared.";
+  const DISCARD_MESSAGE = "Discard unsaved changes?";
 
   const SAVED = "Saved";
   const UNSAVED = "Unsaved changes";
@@ -103,11 +105,36 @@
     ui.passphrase.value = "";
   }
 
+  function isDirty(ui) {
+    return (
+      state.editorOpen && state.savedText !== null && ui.editor.textContent !== state.savedText
+    );
+  }
+
+  // One predicate guards every discard: choose folder, reopen last folder, file
+  // switch, create file, single-file decrypt and lock. Asking before the editor
+  // is wiped is what keeps the visible text and the saved text from drifting
+  // apart, and the guard sits before the first mutation of each entry point.
+  function confirmDiscard(ui) {
+    if (!isDirty(ui)) {
+      return true;
+    }
+    return globalThis.confirm(DISCARD_MESSAGE);
+  }
+
+  function applyPickerFallback(ui) {
+    ui.openFolder.disabled = true;
+    ui.createFile.disabled = true;
+    ui.newFileName.disabled = true;
+    ui.folderHelp.dataset.state = "unavailable";
+    ui.folderHelp.textContent = NO_PICKER_MESSAGE;
+  }
+
   function updateSaveState(ui, forced) {
     if (forced) {
       ui.saveState.dataset.state = forced;
     } else {
-      const dirty = state.editorOpen && state.savedText !== ui.editor.textContent;
+      const dirty = isDirty(ui);
       ui.saveState.dataset.state = dirty ? "dirty" : "saved";
     }
     switch (ui.saveState.dataset.state) {
@@ -165,6 +192,9 @@
     if (!handle) {
       return;
     }
+    if (!confirmDiscard(ui)) {
+      return;
+    }
     state.folder = handle;
     state.storedHandle = null;
     resetOpenFile(ui);
@@ -177,6 +207,7 @@
       ui.reopenFolder.textContent = "Reopen last folder (" + (handle.name || "folder") + ")";
       ui.reopenFolder.hidden = false;
       ui.folderHelp.textContent = "";
+      delete ui.folderHelp.dataset.state;
     } catch (error) {
       ui.folderHelp.textContent =
         "This folder works for this session but will not be remembered: " + error.message;
@@ -186,6 +217,9 @@
   }
 
   async function loadStoredFolder(ui) {
+    if (typeof globalThis.showDirectoryPicker !== "function") {
+      return;
+    }
     if (!globalThis.txtVaultStore) {
       return;
     }
@@ -206,9 +240,7 @@
 
   async function handleChooseFolder(ui) {
     if (typeof globalThis.showDirectoryPicker !== "function") {
-      ui.openFolder.disabled = true;
-      ui.folderHelp.textContent = NO_PICKER_MESSAGE;
-      setStatus(ui, NO_PICKER_MESSAGE);
+      applyPickerFallback(ui);
       return;
     }
     try {
@@ -250,6 +282,9 @@
       const file = await handle.getFile();
       const armored = await readFileText(file);
       const plaintext = await globalThis.txtVaultAge.decrypt(armored, passphrase);
+      if (!confirmDiscard(ui)) {
+        return;
+      }
       capturePassphrase(ui, passphrase);
       state.fileName = handle.name;
       state.savedText = plaintext;
@@ -318,6 +353,9 @@
       setStatus(ui, NO_PASSPHRASE_MESSAGE);
       return;
     }
+    if (!confirmDiscard(ui)) {
+      return;
+    }
     const folder = state.folder;
     try {
       const armored = await globalThis.txtVaultAge.encrypt("", passphrase);
@@ -368,6 +406,9 @@
   }
 
   function lock(ui) {
+    if (!confirmDiscard(ui)) {
+      return;
+    }
     state.passphrase = "";
     ui.passphrase.value = "";
     ui.output.textContent = "";
@@ -375,6 +416,7 @@
     resetOpenFile(ui);
     updateSaveState(ui);
     setStatus(ui, LOCKED_MESSAGE);
+    ui.passphrase.focus();
   }
 
   function messageFor(error) {
@@ -435,6 +477,9 @@
       ui.decryptButton.disabled = true;
       try {
         const plaintext = await decryptFile(file, passphrase);
+        if (!confirmDiscard(ui)) {
+          return;
+        }
         capturePassphrase(ui, passphrase);
         showPlaintext(ui, plaintext);
       } catch (error) {
@@ -508,9 +553,16 @@
       void save(ui);
     });
 
+    globalThis.addEventListener("beforeunload", function (event) {
+      if (!isDirty(ui)) {
+        return;
+      }
+      event.preventDefault();
+      event.returnValue = "";
+    });
+
     if (typeof globalThis.showDirectoryPicker !== "function") {
-      ui.openFolder.disabled = true;
-      ui.folderHelp.textContent = NO_PICKER_MESSAGE;
+      applyPickerFallback(ui);
     }
 
     globalThis.txtVaultApp = Object.freeze({

@@ -28,6 +28,24 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Absence of a browser is a loud skip of the smoke test, not a failure of
+      # the gate; a browser that is present but cannot start is a red run.
+      # /usr/bin/google-chrome comes first on purpose: on ubuntu-latest
+      # /usr/bin/chromium is the upstream Chromium snapshot the image unpacks
+      # under /usr/local/share/chromium, and its zygote cannot initialise under
+      # 24.04's unprivileged-userns restriction (SIGABRT before any DevTools
+      # endpoint), which the red-run rule above would correctly turn into a
+      # failing gate. The image also installs the Google Chrome .deb, so that is
+      # the browser to try first. The chromium entries stay last; on this image
+      # they cannot launch the smoke test either, so they serve no runner here.
+      - name: Select an available browser
+        run: |
+          for candidate in /usr/bin/google-chrome /usr/bin/chromium /usr/bin/chromium-browser; do
+            if [ -x "$candidate" ]; then
+              echo "CHROMIUM_BIN=$candidate" >> "$GITHUB_ENV"
+              break
+            fi
+          done
       - name: Download the pinned age bundle
         run: make vendor
       - name: Run the quality gate

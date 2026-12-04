@@ -36,6 +36,11 @@ button {
   padding: 0.4rem 1rem;
 }
 
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 #file-name {
   font-size: 0.9rem;
   opacity: 0.8;
@@ -75,6 +80,10 @@ button {
   min-height: 1.5em;
   font-size: 0.9rem;
   overflow-wrap: anywhere;
+}
+
+#folder-help[data-state="unavailable"] {
+  font-weight: 600;
 }
 
 #file-list {
