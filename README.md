@@ -213,8 +213,9 @@ tests/fixtures/            age CLI 1.2.1 fixture and its provenance
 scripts/build-dist.mjs     deterministic single-file builder
 .docker/cli/Dockerfile     check-only toolchain image, bundle fetched at build time
 .docker/compose.yaml       one cli service, used through docker compose run --rm
-.github/workflows/ci.yml   vendor, check, dist and the artifact upload on push/PR
+.github/workflows/ci.yml   select the browser, vendor, check, dist and the artifact upload on push/PR
 .github/workflows/release.yml  attaches the page and checksum to a release
+.github/actions/select-browser/action.yml  browser selection shared by both workflows
 doc/                       task and approved plan for each change
 ```
 
@@ -388,22 +389,24 @@ and provenance.
 CI (`.github/workflows/ci.yml`) runs `make vendor && make check && make dist` on
 `ubuntu-latest`, with no container and no cache, on pushes to `main` and on pull
 requests, then uploads `dist/txt-vault.html` as the artifact `txt-vault`. Before
-`make vendor` it selects the first existing browser of `/usr/bin/google-chrome`,
-`/usr/bin/chromium` and `/usr/bin/chromium-browser` and exports it as
-`CHROMIUM_BIN`; the deb-installed Chrome comes first because on `ubuntu-latest`
-`/usr/bin/chromium` is the upstream Chromium snapshot the image installs, whose
-zygote cannot start under the runner's unprivileged-userns restriction and
-aborts before any DevTools endpoint. The chromium entries stay last; on that
-image they cannot launch the smoke test either. When none exists the variable
-stays unset and the smoke test reports its skip. The three build steps are
-separate so a failed download is its own red step with the upstream URL and the
-expected hash in the log; `check` and `dist` remain self-sufficient when run
-alone because of the `vendor` prerequisite.
+`make vendor` it selects the browser through the composite action
+`.github/actions/select-browser`, which exports `CHROMIUM_BIN` for the first
+candidate it can execute; `/usr/bin/google-chrome` comes first because on
+`ubuntu-latest` the chromium entries are the upstream Chromium snapshot the image
+unpacks under `/usr/local/share/chromium`, whose zygote cannot initialise under
+24.04's unprivileged-userns restriction and aborts before any DevTools endpoint,
+while the image's deb-installed Google Chrome starts. A browser that is present
+but cannot start is a red run, never a skip; when no candidate exists the action
+writes nothing, the variable stays unset and the smoke test reports its skip. The
+three build steps are separate so a failed download is its own red step with the
+upstream URL and the expected hash in the log; `check` and `dist` remain
+self-sufficient when run alone because of the `vendor` prerequisite.
 
 `.github/workflows/release.yml` publishes nothing by itself: on a published
-release it rebuilds the tagged commit, writes `dist/txt-vault.html.sha256` and
-attaches both files with `gh release upload --clobber`. Tagging and publishing
-stay the operator's step.
+release it selects the browser through `.github/actions/select-browser`, the same
+composite action the CI job uses, then rebuilds the tagged commit, writes
+`dist/txt-vault.html.sha256` and attaches both files with
+`gh release upload --clobber`. Tagging and publishing stay the operator's step.
 
 ## Container
 
