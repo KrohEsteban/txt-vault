@@ -53,6 +53,37 @@ and container paths.
 third-party licence notice. The multi-file layout remains the source of truth;
 the build is a deterministic concatenation, not a bundler.
 
+## Download the built page
+
+Two builds are downloadable. A release asset is permanent and needs no account;
+the CI artifact is a convenience for one specific run.
+
+**From a release (no login, no clone, no Node).** `txt-vault.html` and its
+checksum are attached to every published release:
+
+```sh
+curl -fLO https://github.com/KrohEsteban/txt-vault/releases/latest/download/txt-vault.html
+curl -fLO https://github.com/KrohEsteban/txt-vault/releases/latest/download/txt-vault.html.sha256
+sha256sum -c txt-vault.html.sha256   # txt-vault.html: OK
+```
+
+On macOS use `shasum -a 256 -c txt-vault.html.sha256`. A tagged URL pins one
+exact build, for example
+`https://github.com/KrohEsteban/txt-vault/releases/download/v0.0.1/txt-vault.html`.
+
+The first release is `v0.0.1`, so both `/releases/latest/download/` URLs return
+`404` until it is published. Until then the run artifact is the only download.
+
+**From a CI run (login required).** Every `CI` run uploads the same build as the
+artifact `txt-vault`, downloadable from the run's page or with
+`gh run download <run-id> -n txt-vault`. GitHub requires a login for artifacts,
+and they expire after the default 90 days (the repository can change that
+setting). A release asset does not expire; it lives as long as its release.
+
+Opening either file needs only Chromium or Edge. Publishing a release stays the
+operator's step: `.github/workflows/release.yml` only attaches the page and its
+checksum to a release that already exists.
+
 ## Usage
 
 1. Choose an `.age` file with the file picker.
@@ -96,7 +127,8 @@ tests/fixtures/            age CLI 1.2.1 fixture and its provenance
 scripts/build-dist.mjs     deterministic single-file builder
 .docker/cli/Dockerfile     check-only toolchain image, bundle fetched at build time
 .docker/compose.yaml       one cli service, used through docker compose run --rm
-.github/workflows/ci.yml   make vendor, make check and make dist on push and PR
+.github/workflows/ci.yml   vendor, check, dist and the artifact upload on push/PR
+.github/workflows/release.yml  attaches the page and checksum to a release
 doc/                       task and approved plan for each change
 ```
 
@@ -222,9 +254,15 @@ and provenance.
 
 CI (`.github/workflows/ci.yml`) runs `make vendor && make check && make dist` on
 `ubuntu-latest`, with no container and no cache, on pushes to `main` and on pull
-requests. The three steps are separate so a failed download is its own red step
-with the upstream URL and the expected hash in the log; `check` and `dist` remain
+requests, then uploads `dist/txt-vault.html` as the artifact `txt-vault`. The
+three build steps are separate so a failed download is its own red step with the
+upstream URL and the expected hash in the log; `check` and `dist` remain
 self-sufficient when run alone because of the `vendor` prerequisite.
+
+`.github/workflows/release.yml` publishes nothing by itself: on a published
+release it rebuilds the tagged commit, writes `dist/txt-vault.html.sha256` and
+attaches both files with `gh release upload --clobber`. Tagging and publishing
+stay the operator's step.
 
 ## Container
 
