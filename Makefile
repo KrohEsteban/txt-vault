@@ -16,6 +16,11 @@ CHECKSUMS ?= $(CURDIR)/vendor/CHECKSUMS
 # Empty when neither tool exists, so the recipes fail loudly with exit 2, not 127.
 SHA256 := $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || { command -v shasum >/dev/null 2>&1 && echo 'shasum -a 256'; })
 
+# The browser for the smoke test. Absent means a reported skip, never a failure;
+# present but unable to start is a red run. Exported so node --test sees it.
+CHROMIUM_BIN ?= /usr/bin/chromium
+export CHROMIUM_BIN
+
 # Tracked and untracked-but-not-ignored paths: the gate must see new files before
 # the commit exists, and must never scan ignored build output. Recursive so the
 # image's bundle stage, which has neither git nor a repository, never evaluates it.
@@ -86,6 +91,10 @@ test: vendor ## Run the node test suite (node >= 20 required).
 	fi
 	@node --test tests/*.test.js
 .PHONY: test
+
+smoke: vendor ## Run the headless browser smoke test (skips without chromium, the vendor bundle, or node >= 22).
+	@node --test tests/browser-smoke.test.js
+.PHONY: smoke
 
 lint-file-hygiene: ## Check EOF, LF, whitespace, file names and file modes.
 	@set -u; \
