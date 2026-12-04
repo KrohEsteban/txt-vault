@@ -1,0 +1,37 @@
+name: Select an available browser
+description: Export CHROMIUM_BIN for the first candidate browser the runner can actually start.
+# Absence of a browser is a loud skip of the smoke test, not a failure of
+# the gate; a browser that is present but cannot start is a red run.
+# /usr/bin/google-chrome comes first on purpose: on ubuntu-latest
+# /usr/bin/chromium is the upstream Chromium snapshot the image unpacks
+# under /usr/local/share/chromium, and its zygote cannot initialise under
+# 24.04's unprivileged-userns restriction (SIGABRT before any DevTools
+# endpoint), which the red-run rule above would correctly turn into a
+# failing gate. The image also installs the Google Chrome .deb, so that is
+# the browser to try first. The chromium entries stay last; on this image
+# they cannot launch the smoke test either, so they serve no runner here.
+runs:
+  using: composite
+  steps:
+    - name: Export CHROMIUM_BIN
+      shell: bash
+      run: |
+        set -euo pipefail
+        candidates=(
+          /usr/bin/google-chrome
+          /usr/bin/chromium
+          /usr/bin/chromium-browser
+        )
+        if [ "${#candidates[@]}" -eq 0 ]; then
+          echo "error: the browser candidate list is empty" >&2
+          exit 1
+        fi
+        for candidate in "${candidates[@]}"; do
+          if [ -x "$candidate" ]; then
+            echo "CHROMIUM_BIN=$candidate" >> "${GITHUB_ENV:?}"
+            echo "select-browser: using $candidate"
+            exit 0
+          fi
+        done
+        echo "select-browser: no candidate browser is installed;" \
+          "CHROMIUM_BIN stays unset and the smoke test reports itself skipped"

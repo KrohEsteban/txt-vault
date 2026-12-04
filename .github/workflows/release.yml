@@ -22,6 +22,8 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
+      - name: Select an available browser
+        uses: ./.github/actions/select-browser
       - name: Build the release asset
         run: make vendor && make check && make dist
       - name: Write the checksum
