@@ -11,22 +11,59 @@
 <body>
   <header>
     <h1>txt-vault</h1>
-    <p>Open an age-encrypted text file and read it in this tab. Nothing is uploaded and nothing is saved.</p>
+    <p>
+      Edit age-encrypted text files in place: choose a folder once, save offline,
+      and keep every previous ciphertext.
+    </p>
   </header>
 
   <main>
+    <label for="passphrase">Passphrase</label>
+    <input id="passphrase" type="password" autocomplete="off">
+    <p id="status" aria-live="polite"></p>
+
+    <section id="folder-section">
+      <h2>Folder</h2>
+      <div class="row">
+        <button id="open-folder" type="button">Open folder</button>
+        <button id="reopen-folder" type="button" hidden>Reopen last folder</button>
+      </div>
+      <p id="folder-name" aria-live="polite"></p>
+      <p id="folder-help"></p>
+      <ul id="file-list"></ul>
+      <div class="row">
+        <label for="new-file-name">New file name</label>
+        <input id="new-file-name" type="text" autocomplete="off" placeholder="notes.age">
+        <button id="create-file" type="button">Create</button>
+      </div>
+    </section>
+
+    <section id="editor-section" hidden>
+      <h2>Editor</h2>
+      <p id="current-file"></p>
+      <p id="save-state" aria-live="polite" data-state="saved">Saved</p>
+      <pre
+        id="editor"
+        contenteditable="plaintext-only"
+        spellcheck="false"
+        aria-label="Plaintext editor"
+        aria-multiline="true"
+      ></pre>
+      <div class="row">
+        <button id="save-button" type="button">Save</button>
+        <button id="lock-button" type="button">Lock</button>
+      </div>
+    </section>
+
+    <h2>Single file</h2>
     <form id="decrypt-form">
       <label for="file-input">Encrypted file</label>
       <input id="file-input" type="file" accept=".age">
       <span id="file-name" aria-live="polite"></span>
 
-      <label for="passphrase">Passphrase</label>
-      <input id="passphrase" type="password" autocomplete="off">
-
       <button id="decrypt-button" type="submit">Decrypt</button>
     </form>
 
-    <p id="status" aria-live="polite"></p>
     <pre id="output" contenteditable="false" hidden></pre>
   </main>
 
@@ -34,6 +71,8 @@
 
   <script src="vendor/age-0.3.1.min.js"></script>
   <script src="src/age.js"></script>
+  <script src="src/vault-store.js"></script>
+  <script src="src/vault-files.js"></script>
   <script src="src/app.js"></script>
 </body>
 </html>

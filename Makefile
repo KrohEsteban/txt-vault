@@ -156,6 +156,17 @@ lint-privacy: ## Reject console output and browser storage or markup injection s
 	status=0; \
 	for path in $(WORKTREE_PATHS); do \
 		case "$$path" in \
+			src/vault-store.js) \
+				if grep -nE 'console\.|localStorage|sessionStorage|innerHTML|document\.write|<textarea' "$$path"; then \
+					echo "error: privacy violation in $$path" >&2; \
+					status=1; \
+				fi; \
+				offenders=$$(grep -n 'indexedDB' "$$path" | grep -v 'lint-privacy-allow: indexedDB' || true); \
+				if [ -n "$$offenders" ]; then \
+					printf '%s\n' "$$offenders" >&2; \
+					echo "error: unmarked indexedDB use in $$path" >&2; \
+					status=1; \
+				fi;; \
 			index.html|src/*) \
 				if grep -nE 'console\.|localStorage|sessionStorage|indexedDB|innerHTML|document\.write|<textarea' "$$path"; then \
 					echo "error: privacy violation in $$path" >&2; \
@@ -163,6 +174,13 @@ lint-privacy: ## Reject console output and browser storage or markup injection s
 				fi;; \
 		esac; \
 	done; \
+	if [ -f src/vault-store.js ]; then \
+		markers=$$(grep -c 'lint-privacy-allow: indexedDB' src/vault-store.js || true); \
+		if [ "$$markers" != "1" ]; then \
+			echo "error: src/vault-store.js must contain exactly one marked indexedDB call" >&2; \
+			status=1; \
+		fi; \
+	fi; \
 	exit $$status
 .PHONY: lint-privacy
 

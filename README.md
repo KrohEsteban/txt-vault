@@ -1,16 +1,17 @@
 # txt-vault
 
-A single-page, offline text vault. It opens an `age`-encrypted file in the
-browser and shows the plaintext read-only. The page runs from `file://`, makes no
-network requests, and keeps the decrypted text out of storage and out of the
-console.
+A single-page, offline text vault. It opens a folder of `age`-encrypted text
+files, decrypts one into a plain-text editor, and saves it back encrypted. The
+page runs from `file://`, makes no network requests, and keeps the decrypted text
+out of storage and out of the console.
 
 It is for people who keep a free-form password or notes file encrypted at rest
-with `age` and want to read it without installing a desktop application or
+with `age` and want to edit it without installing a desktop application or
 uploading it to a service.
 
-This repository currently implements the read-only viewer and its crypto core.
-Editing, folder discovery and saving are the next tasks; see `doc/`.
+This repository implements the editor, the crypto core and the folder write path.
+The unsaved-changes guard and the headless smoke test are the next tasks; see
+`doc/`.
 
 ## Prerequisites
 
@@ -49,7 +50,7 @@ place after the hash matches. `make check` and `make dist` depend on it, so on a
 fresh clone either one fetches the bundle by itself. `make help` lists the host
 and container paths.
 
-`dist/txt-vault.html` inlines the stylesheet, the three scripts and the
+`dist/txt-vault.html` inlines the stylesheet, the five scripts and the
 third-party licence notice. The multi-file layout remains the source of truth;
 the build is a deterministic concatenation, not a bundler.
 
@@ -86,24 +87,42 @@ checksum to a release that already exists.
 
 ## Usage
 
-1. Choose an `.age` file with the file picker.
-2. Type its passphrase.
-3. Press **Decrypt** and read the plaintext in the read-only panel.
+1. Press **Open folder** and choose the folder that holds your `*.age` files.
+   The first choice asks for read-write access.
+2. The listing shows the folder's `*.age` files sorted by name. The `hist/`
+   subdirectory is the revision store and never appears in the listing.
+3. Type the passphrase and choose a file. The decrypted text opens in the
+   editor, the passphrase field is cleared, and the passphrase stays in this
+   tab's memory for the rest of the session.
+4. Edit the text. **Ctrl/Cmd+S** or **Save** encrypts the whole editor and writes
+   it back; the indicator shows **Saved** or **Unsaved changes**.
+5. **Lock** clears the editor, the passphrase field and the captured passphrase.
+   It does not touch the file.
+
+The browser stores the folder handle in IndexedDB, under the database
+`txt-vault`, object store `handles`, key `last-folder`. On the next visit
+**Reopen last folder** is shown; it calls `requestPermission()` and reports a
+refused or ungranted permission instead of silently opening a read-only folder.
+If storage is unavailable the page says so and the folder still works for the
+current session.
+
+**New file name** plus **Create** encrypts the empty string and creates the file
+through the same save path. Reusing an existing name backs it up first.
 
 A wrong passphrase reports "Could not decrypt this file: wrong passphrase or
 damaged ciphertext." A file that is not an armored age file reports the expected
-armour marker. Nothing is written to disk, `localStorage`, `sessionStorage`,
-IndexedDB, or the console; the plaintext reaches the page only through
-`textContent` on a `<pre>` element, never through a `<textarea>` or `innerHTML`.
+armour marker. The fallback single-file picker below the folder section still
+reads one file and shows it in a read-only panel; it never enables the editor, so
+Ctrl/Cmd+S cannot write to the last folder file after a fallback decrypt.
 
-The page cannot discover files in a folder on `file://`: `fetch()` of a sibling
-file is blocked in Chromium, and folder discovery with `showDirectoryPicker()`
-belongs to a later task. This task reads the one file chosen in the picker.
+Nothing decrypted is written to disk, `localStorage`, `sessionStorage`, or the
+console. The plaintext reaches the page only through `textContent` on the editor,
+a `<pre>` element, never through a `<textarea>` or `innerHTML`.
 
 ## Semantics
 
-- It reads `age` v1 passphrase-encrypted files in the ASCII armor format
-  (`-----BEGIN AGE ENCRYPTED FILE-----`).
+- It reads and writes `age` v1 passphrase-encrypted files in the ASCII armor
+  format (`-----BEGIN AGE ENCRYPTED FILE-----`).
 - `src/age.js` is a thin wrapper over the vendored library. Encryption uses
   scrypt with `log_n=18` (about 2.7 seconds on the reference Raspberry Pi).
 - Decryption accepts scrypt work factors 10 through 20, the range the library
@@ -111,18 +130,44 @@ belongs to a later task. This task reads the one file chosen in the picker.
   silently.
 - No cryptography, scrypt or age framing is implemented in this repository's own
   code; the wrapper calls the vendored `age` library.
+- Saving encrypts in memory first, then writes the armored ciphertext through
+  `getFileHandle(name)` → `createWritable()` → `write()` → `close()`. `close()`
+  is the commit point, so an interrupted save leaves the previous file intact.
+- Before every overwrite, the current ciphertext is copied byte for byte to
+  `hist/<UTC timestamp>.age` in the same folder. Same-millisecond collisions get
+  a zero-padded `~001`, `~002`, … suffix that still sorts after the base name.
+  The newest 20 app revisions are kept; older ones are removed. Files in `hist/`
+  that do not match the app's revision name are never read, trimmed or removed.
+- The revision copy is the previous ciphertext, not a re-encryption.
+- A save aborts with the original file untouched if the history write or the
+  history trim fails.
+
+The folder handle contains no plaintext. The history copies contain only
+ciphertext. `createWritable()` may stage the ciphertext in a temporary swap file
+before `close()` replaces the original; the page never writes plaintext to a
+writable.
+
+The passphrase is captured in a module variable after a successful decrypt or
+create and cleared from the input. Opening another file or creating a new one
+uses the typed value first and the captured value when the field is empty. Lock
+clears both.
 
 ## Repository layout
 
 ```text
 index.html                 page shell, CSP, script tags
-src/app.js                 file picker and read path, no globals
+src/app.js                 folder listing, editor, save and lock; exposes txtVaultApp
 src/age.js                 encrypt/decrypt wrapper, exposes txtVaultAge
+src/vault-files.js         folder handle operations and the history write, exposes txtVaultFiles
+src/vault-store.js         the one IndexedDB use, exposes txtVaultStore
 src/app.css                external stylesheet for the multi-file page
 vendor/*.min.js            downloaded by make vendor, git-ignored, never committed
 vendor/CHECKSUMS           GNU sha256sum -c line, the 83-byte pin for the bundle
 vendor/LICENSE.age-0.3.1   BSD-3-Clause notice, SPDX id on line 1
 tests/age.test.js          unit tests against the real bundle in node:vm
+tests/vault-files.test.js  folder, save, history and permission cases with fake handles
+tests/vault-store.test.js  IndexedDB store cases with a fake IndexedDB
+tests/support/             the minimal fake IndexedDB used by the store tests
 tests/fixtures/            age CLI 1.2.1 fixture and its provenance
 scripts/build-dist.mjs     deterministic single-file builder
 .docker/cli/Dockerfile     check-only toolchain image, bundle fetched at build time
@@ -139,9 +184,14 @@ off the network:
 
 - The page runs locally from `file://` and its Content Security Policy has
   `default-src 'self'` and `connect-src 'none'`; nothing loads from a CDN.
-- The decrypted text exists only in the browser tab's memory and the read-only
-  output element. It is never put in browser storage, the clipboard, a form
-  control, a log or a request.
+- The decrypted text exists only in the browser tab's memory, the editor's
+  `textContent` and the fallback read-only `<pre>` panel. It is never put in
+  browser storage, the clipboard, a form control, a log or a request.
+- The folder handle in IndexedDB and the `hist/` copies contain no plaintext.
+  `createWritable()` may stage ciphertext in a temporary swap file; plaintext is
+  encrypted before any file handle is touched.
+- Lock clears the editor and the passphrase fields, but browser memory is not
+  scrubbed and a page reload is the reliable way to discard it.
 - The vendored bundle is pinned byte-for-byte in `vendor/CHECKSUMS` and is
   re-verified by `make check`.
 
@@ -152,21 +202,25 @@ It explicitly **does not** protect against:
 - a compromised or tampered vendored bundle (verify `vendor/CHECKSUMS` and the
   SHA-256 below before trusting a copy);
 - shoulder-surfing, printers, screenshots, or the clipboard outside this page;
-- the browser retaining the decrypted text in memory after the page is closed or
-  the tab is discarded;
+- the browser retaining the decrypted text in memory after the page is closed,
+  the tab is discarded, or Lock is pressed;
 - a weak or reused passphrase, or a passphrase disclosed to someone else;
 - a hostile `.age` file exploiting a bug outside the library's cryptographic
-  contract.
+  contract;
+- two tabs editing the same folder: there is no portable lock in the File System
+  Access API, so their history writes, trims and target writes can interleave.
 
 There is no service worker and no cache, so a reload starts from the source file
-again. The passphrase lives only in the password input for the current tab.
+again.
 
 ## Browser support
 
 Chromium and Edge only. Firefox and Safari are untested and unsupported. The page
 needs `crypto.subtle` and a secure context; Chromium provides both on `file://`.
-The next tasks' folder picker requires `showDirectoryPicker()`, which is also
-Chromium-only.
+The folder flow needs `showDirectoryPicker()` and the File System Access API, and
+it uses IndexedDB for the remembered folder handle. Chromium on `file://` was
+measured to provide these; the single-file picker remains available when the
+folder picker is missing.
 
 ## Vendored library
 
@@ -212,15 +266,19 @@ fetches the bundle when it is missing.
 `make check` runs:
 
 - `test`: `node --test` over `tests/*.test.js`, including the age CLI 1.2.1
-  fixture, the tampered-ciphertext case and the scrypt work-factor bound; the
-  target refuses to run below Node 20.
+  fixture, the tampered-ciphertext case, the scrypt work-factor bound, the save
+  and history cases against fake handles, and the IndexedDB store cases against a
+  fake factory; the target refuses to run below Node 20.
 - `lint-file-hygiene`: final newline, LF, trailing whitespace, file names and
   executable bits over every tracked and untracked-but-not-ignored path.
 - `lint-offline`: no `http(s)://`, `fetch(`, `XMLHttpRequest`, `WebSocket`,
   `navigator.sendBeacon` or `import(` in the page and `src/`, plus the vendored
   bundle's self-containment patterns.
-- `lint-privacy`: no `console.`, browser storage, `innerHTML`, `document.write`
-  or `<textarea` in the page and `src/`.
+- `lint-privacy`: no `console.`, `localStorage`, `sessionStorage`, `innerHTML`,
+  `document.write` or `<textarea` in the page and `src/`. The one `indexedDB`
+  call in `src/vault-store.js` must carry the `lint-privacy-allow: indexedDB`
+  marker, and the target requires exactly one such marker so a second, unmarked
+  storage use cannot hide in that file.
 - `lint-secrets`: anchored age/private-key/token/AWS-key patterns and tracked
   `.env*` files, except `.env.dist`.
 - `lint-vendor`: changes into the bundle's directory and runs
@@ -241,10 +299,12 @@ npm package, or another image) this project does not have: `lint-markdown`,
 exists, but `lint-dockerfile` and `lint-image` stay unwired until the task that
 adds what needs them.
 
-There is no coverage threshold. The unit under test is a small wrapper around a
-98 KB vendored bundle; any denominator would be dominated by the vendor file (or
-by an arbitrary exclusion of it), so the number would measure noise. That
-decision becomes meaningful when the page logic grows in the later tasks.
+There is no coverage threshold. The test surface is a small wrapper around a
+98 KB vendored bundle plus two handle-oriented modules whose interesting paths
+are filesystem errors and permission outcomes; a line percentage would be
+dominated by the vendor file or by an arbitrary exclusion of it. The unit tests
+pin the save, history, permission and storage cases instead, and the next task
+adds a headless browser smoke test for the DOM path.
 
 The committed fixture is the armored file `tests/fixtures/cli-1.2.1.age`, made by
 the real `age` CLI 1.2.1 from `tests/fixtures/plain.txt`. Its passphrase,
@@ -285,15 +345,18 @@ like `compose run` and writes host-owned files; no `-u` flag is needed.
 
 ## Recovery with the age CLI
 
-The file is a standard age passphrase file; any age CLI can decrypt it without
+Files are standard age passphrase files; any age CLI can decrypt them without
 this page:
 
 ```sh
-age -d -o plain.txt secret.age
+age -d -o plain.txt vault/notes.age
+age -d -o older.txt vault/hist/2026-12-03T12-34-56-789Z.age
 ```
 
-The command prompts for the passphrase. The expanded recovery workflow, including
-the folder layout this repository expects, is part of the next task.
+The command prompts for the passphrase. The expected layout is a folder with
+`*.age` files at its top level and the app's revision copies under `hist/`; the
+`hist/` copies are byte-for-byte ciphertext snapshots and decrypt with the
+passphrase that was current when the save happened.
 
 ## Licence
 
