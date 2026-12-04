@@ -18,9 +18,17 @@ const CSS_TAG = '<link rel="stylesheet" href="src/app.css">';
 const SCRIPT_TAGS = [
   '<script src="vendor/age-0.3.1.min.js"></script>',
   '<script src="src/age.js"></script>',
+  '<script src="src/vault-store.js"></script>',
+  '<script src="src/vault-files.js"></script>',
   '<script src="src/app.js"></script>',
 ];
-const SCRIPT_PATHS = [BUNDLE_SOURCE, "src/age.js", "src/app.js"];
+const SCRIPT_PATHS = [
+  BUNDLE_SOURCE,
+  "src/age.js",
+  "src/vault-store.js",
+  "src/vault-files.js",
+  "src/app.js",
+];
 const LICENSE_BLOCK =
   '<footer><a href="vendor/LICENSE.age-0.3.1">Third-party licences</a></footer>';
 const FAVICON_HREF = "data:,";

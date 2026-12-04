@@ -26,7 +26,8 @@ button {
 }
 
 input[type="password"],
-input[type="file"] {
+input[type="file"],
+input[type="text"] {
   padding: 0.4rem;
 }
 
@@ -42,6 +43,88 @@ button {
 
 #status {
   min-height: 1.5em;
+}
+
+#folder-section,
+#editor-section {
+  margin: 1rem 0;
+}
+
+#editor-section[hidden] {
+  display: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.row button {
+  justify-self: auto;
+}
+
+#folder-name,
+#current-file {
+  margin: 0.5rem 0;
+  font-weight: 600;
+}
+
+#folder-help {
+  min-height: 1.5em;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+#file-list {
+  list-style: none;
+  margin: 0 0 1rem;
+  padding: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+
+#file-list button {
+  width: 100%;
+  text-align: left;
+}
+
+#save-state {
+  margin: 0.25rem 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+#save-state[data-state="saved"] {
+  color: #1b7f3b;
+}
+
+#save-state[data-state="dirty"] {
+  color: #a15c00;
+}
+
+#save-state[data-state="saving"] {
+  color: #0069a8;
+}
+
+#save-state[data-state="error"] {
+  color: #b3261e;
+}
+
+#editor {
+  min-height: 12rem;
+  margin: 0.5rem 0;
+  padding: 1rem;
+  border: 1px solid currentColor;
+  border-radius: 0.25rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#editor:focus {
+  outline: 2px solid #0069a8;
+  outline-offset: 1px;
 }
 
 #output {
